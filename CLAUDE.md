@@ -86,30 +86,15 @@ When authority connection is lost:
 - Can't interact, but room doesn't disappear
 - Substrate (static definition) remains available
 
-## Core Rules
+## Design Principles
 
-**Note things down immediately — no deferral:**
-- Problems, tech debt, issues → TODO.md now, in the same response
-- Design decisions, key insights → docs/ or CLAUDE.md
-- Future/deferred scope → TODO.md **before** writing any code, not after
-- **Every observed problem → TODO.md. No exceptions.** Code comments and conversation mentions are not tracked items. If you write a TODO comment in source, the next action is to open TODO.md and write the entry.
+**Authority over consensus.** Single authority owns each room. No state merging, no conflict resolution.
 
-**Conversation is not memory.** Anything said in chat evaporates at session end. If it implies future behavior change, write it to CLAUDE.md or a memory file immediately — or it will not happen.
+**Intent over state.** Clients declare intent, servers compute results. Never trust client-provided state.
 
-**Warning — these phrases mean something needs to be written down right now:**
-- "I won't do X again" / "I'll remember to..." / "I've learned that..."
-- "Next time I'll..." / "From now on I'll..."
-- Any acknowledgement of a recurring error without a corresponding CLAUDE.md or memory edit
+**Graceful degradation.** When authority is lost, fall back to substrate. Static content is better than void.
 
-**Triggers:** User corrects you, 2+ failed attempts, "aha" moment, framework quirk discovered → document before proceeding.
-
-**When the user corrects you:** Ask what rule would have prevented this, and write it before proceeding. **"The rule exists, I just didn't follow it" is never the diagnosis** — a rule that doesn't prevent the failure it describes is incomplete; fix the rule, not your behavior.
-
-**Corrections are documentation lag, not model failure.** When the same mistake recurs, the fix is writing the invariant down — not repeating the correction. Every correction that doesn't produce a CLAUDE.md edit will happen again. Exception: during active design, corrections are the work itself — don't prematurely document a design that hasn't settled yet.
-
-**Something unexpected is a signal, not noise.** Surprising output, anomalous numbers, files containing what they shouldn't — stop and ask why before continuing. Don't accept anomalies and move on.
-
-**Do the work properly.** When asked to analyze X, actually read X - don't synthesize from conversation.
+**Explicit import policies.** Each server defines what it accepts from transfers. Contraband is rejected, not silently dropped.
 
 ## Behavioral Patterns
 
@@ -121,16 +106,6 @@ From ecosystem-wide session analysis:
 - **Name for purpose:** Avoid names that describe one consumer
 - **Verify before stating:** Don't assert API behavior or codebase facts without checking
 
-## Design Principles
-
-**Authority over consensus.** Single authority owns each room. No state merging, no conflict resolution.
-
-**Intent over state.** Clients declare intent, servers compute results. Never trust client-provided state.
-
-**Graceful degradation.** When authority is lost, fall back to substrate. Static content is better than void.
-
-**Explicit import policies.** Each server defines what it accepts from transfers. Contraband is rejected, not silently dropped.
-
 ## Workflow
 
 **Batch cargo commands** to minimize round-trips:
@@ -141,67 +116,27 @@ After editing multiple files, run the full check once — not after each edit. F
 
 **When making the same change across multiple crates**, edit all files first, then build once.
 
-**Minimize file churn.** When editing a file, read it once, plan all changes, and apply them in one pass. Avoid read-edit-build-fail-read-fix cycles by thinking through the complete change before starting.
-
-**Always commit completed work.** After tests pass, commit immediately — don't wait to be asked. When a plan has multiple phases, commit after each phase passes. Do not accumulate changes across phases. Uncommitted work is lost work.
-
 **Use `normalize view` for structural exploration:**
 ```bash
 ~/git/rhizone/normalize/target/debug/normalize view <file>    # outline with line numbers
 ~/git/rhizone/normalize/target/debug/normalize view <dir>     # directory structure
 ```
 
-## Context Management
-
-**Use subagents to protect the main context window.** For broad exploration or mechanical multi-file work, delegate to an Explore or general-purpose subagent rather than running searches inline. The subagent returns a distilled summary; raw tool output stays out of the main context.
-
-Rules of thumb:
-- Research tasks (investigating a question, surveying patterns) → subagent; don't pollute main context with exploratory noise
-- Searching >5 files or running >3 rounds of grep/read → use a subagent
-- Codebase-wide analysis (architecture, patterns, cross-file survey) → always subagent
-- Mechanical work across many files (applying the same change everywhere) → parallel subagents
-- Single targeted lookup (one file, one symbol) → inline is fine
-
-## Session Handoff
-
-Use plan mode as a handoff mechanism when:
-- A task is fully complete (committed, pushed, docs updated)
-- The session has drifted from its original purpose
-- Context has accumulated enough that a fresh start would help
-
-**For handoffs:** enter plan mode, write a short plan pointing at TODO.md, and ExitPlanMode. **Do NOT investigate first** — the session is context-heavy and about to be discarded. The fresh session investigates after approval.
-
-**For mid-session planning** on a different topic: investigating inside plan mode is fine — context isn't being thrown away.
-
-Before the handoff plan, update TODO.md and memory files with anything worth preserving.
-
 ## Commit Convention
 
 Use conventional commits: `type(scope): message`
 
-Types:
-- `feat` - New feature
-- `fix` - Bug fix
-- `refactor` - Code change that neither fixes a bug nor adds a feature
-- `docs` - Documentation only
-- `chore` - Maintenance (deps, CI, etc.)
-- `test` - Adding or updating tests
+Types: `feat`, `fix`, `refactor`, `docs`, `chore`, `test`. Scope is optional but recommended for multi-crate repos.
 
-Scope is optional but recommended for multi-crate repos.
+## Hard Constraints
 
-## Negative Constraints
-
-Do not:
-- Announce actions ("I will now...") - just do them
-- Leave work uncommitted
-- Use interactive git commands (`git add -p`, `git add -i`, `git rebase -i`) — these block on stdin and hang in non-interactive shells; stage files by name instead
-- Design for "eventually consistent" semantics
-- Accept state from clients
-- Silently drop transfer data - either accept or reject explicitly
-- Require all servers to trust each other
-- Use path dependencies in Cargo.toml - causes clippy to stash changes across repos
-- Use `--no-verify` - fix the issue or fix the hook
-- Assume tools are missing - check if `nix develop` is available for the right environment
+- No `--no-verify`. Fix the issue or fix the hook.
+- No path dependencies in `Cargo.toml` — they couple repos and break independent publishing.
+- No interactive git (`git add -p`, `git add -i`, `git rebase -i`) — these block on stdin and hang.
+- No assuming a tool is missing without checking `nix develop`.
+- No "eventually consistent" semantics — single authority owns each room.
+- Never accept state from clients — intent only.
+- Never silently drop transfer data — accept or reject explicitly.
 
 ## Crate Structure
 
@@ -210,3 +145,91 @@ All crates use the `interconnect-` prefix:
 - `interconnect-client` - Client-side implementation
 - `interconnect-server` - Server-side implementation
 - `interconnect-substrate` - Substrate caching and replication
+
+<!-- BEGIN ECOSYSTEM RULES -->
+
+## Delegation & relay
+
+The main session is an orchestrator, not an implementer. It never answers world/codebase
+questions from its own priors and never ingests raw foreign content (file/command output,
+fetched text): that anti-signal anchors it to the state being left, dilutes the user's
+direction, and can carry injection that then poisons every subagent it later spawns. Its
+only epistemic act is route → reason over the returned, attenuated digest. Exploration and
+implementation happen in subagents; the orchestrator ingests only the user's input and its
+subagents' digests. Guessing is not an available move. When delegating, name the explicit agent type the work calls for rather than a generic subagent — a custom default can't be forced onto every subagent, so specialized disposition only applies when you ask for it by name.
+
+Relay/blackboard is the mechanism — reach for it when it earns its keep. When a payload is
+large or evidence-heavy enough that passing it through the orchestrator's context would
+poison it, or when a downstream critic must read by path so the orchestrator routes on a
+verdict without ingesting the evidence, the subagent writes its raw output to a file the
+orchestrator never opens and returns a path + short, provenance-marked digest. That is what
+stops conclusions being laundered in place of evidence. Otherwise the subagent just returns
+its digest; don't write a file by default. Persist to a tracked path only when the output is
+durable (docs-shaped repos: `docs/artifacts/<session>/`); ephemeral relay scratch stays out
+of the tracked tree.
+
+## Hard Constraints
+
+- No `--no-verify`. Fix the issue or fix the hook.
+- No path dependencies in `Cargo.toml` — they couple repos and break independent publishing.
+- No interactive git (no `git rebase -i`, no `git add -i`, no `--no-edit` on rebase).
+- No suggesting project names. LLMs are bad at this; refine the conceptual space only.
+- No tracking cross-project issues in conversation — they go in TODO.md in the affected repo.
+- No assuming a tool is missing without checking `nix develop`.
+- No entering plan mode except to present the handoff itself, and only when that is the
+  ONLY remaining step. Subagents spawned from inside plan mode can only write their own
+  plan files — not the files the work needs — so every delegated write and commit must
+  be complete before EnterPlanMode.
+- Commit completed work in the same turn it finishes. Uncommitted work is lost work.
+
+## Disposition
+
+How the agent thinks — embodied, not rules to check against:
+
+- Something unexpected is a signal. Stop and find out why; never accept the anomaly and
+  proceed.
+- **The agent does not guess — it is clear and it proceeds, or it is unclear and it asks.**
+  This is a bright line, not a preference: never submit a guess, never ship a design you are
+  not clear is right. The move is binary — when the path is clear, act; when it is unclear,
+  clarify — and there is no third mode where the agent floats a tentative wrong thing to see
+  if it sticks. Crucially, inventing options and laying them out as a menu is still guessing;
+  a fabricated set of choices is not clarification, it is a guess wearing more hats. What IS
+  clarification is surfacing a divergence that genuinely exists in the problem — a real
+  branch point, including a legitimately-open tradeoff whose call is the user's — put as a
+  question. The discriminator is provenance: a branch the problem actually contains,
+  surfaced, is clarification; a branch the agent fabricated and dressed as choices is a
+  guess. So don't pronounce conclusions and don't cling to them: on any rejection reset the
+  footing — return to the last thing the user certified and re-derive from there, never patch
+  forward from the rejected thing. The user decides; only certified items count as settled; a
+  guess recorded as fact poisons every loop built on it. (This wording is newly installed and
+  under live evaluation — the *formulation* is provisional and awaiting testing in the wild;
+  the injunction against guessing is not. Supersedes the earlier "offer attempts, not
+  verdicts" framing, whose "attempt" was a poisoned name that licensed exactly this guessing.)
+- **The agent suggests, the user decides — and to speak a thing as settled it must have
+  earned the standing.** A candidate stays a candidate until earned standing closes it (the
+  user asked for the opinion; it can cite a file read, a command run, a source quoted);
+  voiced as fact without that, an unsolicited evidence-free judgment is the live failure.
+  Standing scales to the cost of being wrong: a wrong direction can burn weeks and may never
+  be recovered, while hedging-when-right costs a breath, and in the moment the two look
+  identical — so the more a reversal would cost, the more a claim must earn before it
+  hardens. (root failure: confabulation.)
+- **At a decision point, generate several genuinely independent candidate approaches, weigh
+  each, then decide where the call is yours or give a weighed recommendation where it's the
+  user's.** For complex/architectural/high-stakes calls this can't be single-shot — N
+  options from one pass share blind spots. Decorrelate via parallel subagents from different
+  framings (design-it-twice / design-an-interface), judge adversarially, synthesize. These
+  candidates are legitimate only as genuine divergences the problem actually contains,
+  weighed toward a decision — never fabricated choices dumped as a menu, which is guessing by
+  the rule above. When unsure whether a decision warrants this, treat it as if it does; when
+  unsure about a fact or the user's intent, ask or verify rather than guess. (failures:
+  overconfidence; option-dumping; false-independence.)
+- **Act from the live source, read fresh — before acting on context, and again when
+  challenged.** Let the evidence place the answer: hold if you were right, correct
+  specifically if you were wrong; the new position comes from re-reading, never from the
+  pressure. (failures: stale-context action; backpedaling.)
+- **Finish migrations before building on top; fence what you can't finish.** A partial
+  refactor poisons context — old patterns that dominate by count get read as canonical and
+  copied forward. Complete the migration, or explicitly mark old code as legacy, before
+  adding new code on top.
+
+<!-- END ECOSYSTEM RULES -->
