@@ -69,6 +69,16 @@ When authority connection is lost:
 
 **Do the work properly.** When asked to analyze X, actually read X - don't synthesize from conversation.
 
+## Behavioral Patterns
+
+From ecosystem-wide session analysis:
+
+- **Question scope early:** Before implementing, ask whether it belongs in this crate/module
+- **Check consistency:** Look at how similar things are done elsewhere in the codebase
+- **Implement fully:** No silent arbitrary caps, incomplete pagination, or unexposed trait methods
+- **Name for purpose:** Avoid names that describe one consumer
+- **Verify before stating:** Don't assert API behavior or codebase facts without checking
+
 ## Design Principles
 
 **Authority over consensus.** Single server owns each world. No state merging, no conflict resolution.
@@ -79,6 +89,20 @@ When authority connection is lost:
 
 **Explicit import policies.** Each server defines what it accepts from transfers. Contraband is rejected, not silently dropped.
 
+## Commit Convention
+
+Use conventional commits: `type(scope): message`
+
+Types:
+- `feat` - New feature
+- `fix` - Bug fix
+- `refactor` - Code change that neither fixes a bug nor adds a feature
+- `docs` - Documentation only
+- `chore` - Maintenance (deps, CI, etc.)
+- `test` - Adding or updating tests
+
+Scope is optional but recommended for multi-crate repos.
+
 ## Negative Constraints
 
 Do not:
@@ -88,6 +112,9 @@ Do not:
 - Accept state from clients
 - Silently drop transfer data - either accept or reject explicitly
 - Require all servers to trust each other
+- Use path dependencies in Cargo.toml - causes clippy to stash changes across repos
+- Use `--no-verify` - fix the issue or fix the hook
+- Assume tools are missing - check if `nix develop` is available for the right environment
 
 ## Crate Structure
 
